@@ -1,0 +1,22 @@
+name: audio
+
+# HakiosAudio.driver: the audio devices iOS needs before Bluetooth headphones can play.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios16]
+    paths:
+      - "userland/audio/**"
+      - ".github/workflows/audio.yml"
+
+jobs:
+  driver:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh userland/audio/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio
+          path: userland/out/
