@@ -1,0 +1,60 @@
+name: userland
+
+# The programs and drivers that run inside iOS: Wi-Fi, Bluetooth, OpenGL ES (Mesa) and Metal (Turnip).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios16]
+    paths:
+      - "userland/**"
+      - "tools/build-*.sh"
+      - ".github/workflows/userland.yml"
+
+env:
+  METAL_WORK: ${{ github.workspace }}/metal-work
+
+jobs:
+  helpers:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deps
+        run: |
+          brew install bison
+          xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - name: Mesa (OpenGL ES)
+        run: |
+          bash userland/mesa/mk-mesa.sh || { tail -60 userland/mesa/build/ninja.log userland/mesa/build/meson-setup.log; exit 1; }
+      - name: Helpers, Wi-Fi, Bluetooth
+        run: sh userland/build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: userland
+          path: userland/out/
+
+  metal:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deps
+        run: |
+          brew install bison flex glslang llvm rustup
+          export PATH=/opt/homebrew/opt/rustup/bin:$PATH
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup target add aarch64-apple-ios --toolchain 1.98.0
+      - name: Turnip and the Metal bridge
+        run: |
+          mkdir -p "$METAL_WORK"
+          sh tools/build-turnip-ios.sh > turnip.log 2>&1 & t=$!
+          sh tools/build-m2v-bridge.sh > bridge.log 2>&1 & b=$!
+          s=0; wait $t || { s=1; tail -80 turnip.log; }; wait $b || { s=1; tail -80 bridge.log; }; exit $s
+      - name: Metal bundle
+        run: sh userland/metal2/build.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: metal2
+          path: userland/metal2/out/
